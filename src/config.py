@@ -27,8 +27,8 @@ if not CJ_ACCESS_TOKEN:
     raise RuntimeError("CJ_ACCESS_TOKEN is not set in .env")
 
 # ========== SUPABASE CONFIG ==========
-SUPABASE_URL = os.getenv("SUPABASE_URL")          # e.g. https://xyzcompany.supabase.co
-SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY")  # service role key preferred
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY")
 
 # We will assume a REST table called cj_clicks; change if different
 SUPABASE_CJ_CLICKS_TABLE = os.getenv("SUPABASE_CJ_CLICKS_TABLE", "cj_clicks")
@@ -49,7 +49,7 @@ COL_TPACCOUNT_NAME = "lv_tpaccountidName"
 COL_ADDITIONAL_INFO = "lv_AdditionalInfo"
 COL_COMMENT = "Lv_Comment"
 COL_CASE_ID = "lv_transactioncaseid"
-COL_CURRENCY = "TransactionCurrencyIdName"  # you confirmed this
+COL_CURRENCY = "TransactionCurrencyIdName"
 
 # OPTIONAL: if at some point you add cjEvent directly into CRM
 COL_CJEVENT = "lv_cjevent"   # may not exist yet – we’ll treat it as optional
