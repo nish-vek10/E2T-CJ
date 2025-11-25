@@ -6,7 +6,7 @@ import requests
 
 from .config import CJ_ACCESS_TOKEN
 
-CJ_TRACKING_URL = "https://tracking.api.cj.com/graphqltest"  # use test endpoint first!
+CJ_TRACKING_URL = "https://tracking.api.cj.com/graphql"  # using LIVE endpoint
 
 
 def send_orders_to_cj(new_orders: List[Dict[str, Any]]) -> Dict[str, Any]:

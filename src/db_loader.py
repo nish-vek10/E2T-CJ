@@ -5,7 +5,7 @@ from typing import Optional
 import pandas as pd
 from sqlalchemy import create_engine
 
-from config import (
+from .config import (
     SQL_SERVER,
     SQL_DATABASE,
     SQL_USER,

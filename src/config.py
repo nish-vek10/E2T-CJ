@@ -22,6 +22,7 @@ CJ_ACCESS_TOKEN = os.getenv("CJ_ACCESS_TOKEN")
 CJ_ENTERPRISE_ID = os.getenv("CJ_ENTERPRISE_ID") or "1594199"
 CJ_ACTION_ID = os.getenv("CJ_ACTION_ID") or "504472"
 CJ_ADVERTISER_ID = os.getenv("CJ_ADVERTISER_ID")
+CJ_REQUIRED_CJDATA = os.getenv("CJ_REQUIRED_CJDATA")
 
 if not CJ_ACCESS_TOKEN:
     raise RuntimeError("CJ_ACCESS_TOKEN is not set in .env")
