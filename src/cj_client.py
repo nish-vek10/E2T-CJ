@@ -32,11 +32,10 @@ def send_orders_to_cj(new_orders: List[Dict[str, Any]]) -> Dict[str, Any]:
               orderId: "{o['orderId']}",
               cjEvent: "{o['cjEvent']}",
               amount: {o['amount']},
-              discount: {o['discount']},
               verticalParameters: {{
                 customerStatus: "{o['verticalParameters']['customerStatus']}"
               }},
-    {coupon_line}          currency: "{o['currency']}"
+              currency: "{o['currency']}"
             }}
             """
         order_snippets.append(snippet)

@@ -33,6 +33,7 @@ def fetch_cj_eligible_transactions() -> pd.DataFrame:
         mt.Lv_Amount                     AS amount,
         mt.TransactionCurrencyIdName     AS currency,
         mt.Lv_FirstTimeDeposit           AS is_first_time_deposit,
+        mt.lv_AdditionalInfo             AS additional_info,
 
         a.AccountId                      AS account_id_raw,
         a.Name                           AS client_name,
@@ -47,8 +48,6 @@ def fetch_cj_eligible_transactions() -> pd.DataFrame:
         AND a.Lv_Tag IS NOT NULL
         AND a.Lv_Tag <> ''
         {cjdata_filter}
-        -- OPTIONAL: while testing, you can narrow by date, e.g.:
-        -- AND mt.CreatedOn >= '2025-11-01'
     ORDER BY
         mt.CreatedOn DESC;
     """
@@ -102,6 +101,67 @@ def map_customer_status(is_first_time_deposit: Any) -> str:
         return "New"
 
 
+def parse_plan_fields(additional_info: Any, tx_id: Any) -> Dict[str, Any]:
+    """
+    Extract plan-related fields from lv_AdditionalInfo JSON:
+      - plan_amount  (basicDepositAmount)
+      - discount     (orderDiscountAmount)
+      - coupon       (orderDiscountCode)
+      - plan_name    (name)
+    """
+    plan_amount = None
+    discount = None
+    coupon = ""
+    plan_name = None
+
+    if pd.isna(additional_info) or additional_info is None:
+        return {
+            "plan_amount": plan_amount,
+            "discount": discount,
+            "coupon": coupon,
+            "plan_name": plan_name,
+        }
+
+    try:
+        data = json.loads(str(additional_info))
+    except json.JSONDecodeError:
+        print(f"[WARN] Could not parse lv_AdditionalInfo JSON for tx {tx_id}")
+        return {
+            "plan_amount": plan_amount,
+            "discount": discount,
+            "coupon": coupon,
+            "plan_name": plan_name,
+        }
+
+    # basicDepositAmount -> plan_amount (plan price before discount)
+    raw_plan = data.get("basicDepositAmount")
+    try:
+        plan_amount = float(raw_plan) if raw_plan is not None else None
+    except (TypeError, ValueError):
+        plan_amount = None
+
+    # orderDiscountAmount -> discount
+    raw_disc = data.get("orderDiscountAmount")
+    try:
+        discount = float(raw_disc) if raw_disc is not None else None
+    except (TypeError, ValueError):
+        discount = None
+
+    # orderDiscountCode -> coupon
+    raw_coupon = data.get("orderDiscountCode")
+    coupon = str(raw_coupon).strip() if raw_coupon is not None else ""
+
+    # name -> plan_name (e.g. "$1k Funded")
+    plan_name = data.get("name")
+
+    return {
+        "plan_amount": plan_amount,
+        "discount": discount,
+        "coupon": coupon,
+        "plan_name": plan_name,
+    }
+
+
 def build_supabase_payload(df: pd.DataFrame) -> List[Dict[str, Any]]:
     """
     Transform the joined DataFrame into a list of dicts
@@ -122,24 +182,39 @@ def build_supabase_payload(df: pd.DataFrame) -> List[Dict[str, Any]]:
 
             cj_event = row.get("cj_event")
             if not cj_event or pd.isna(cj_event):
-                # Should not happen due to WHERE filter, but guard anyway.
                 print(f"[WARN] Row without cj_event, skipping tx {row.get('sirix_transaction_id')}")
                 continue
 
             customer_status = map_customer_status(row.get("is_first_time_deposit"))
 
+            # parse plan fields from lv_AdditionalInfo JSON
+            plan_fields = parse_plan_fields(
+                row.get("additional_info"),
+                row.get("sirix_transaction_id"),
+            )
+
             item: Dict[str, Any] = {
                 "sirix_transaction_id": str(row["sirix_transaction_id"]),
                 "sirix_account_id":     str(row["sirix_account_id"]),
-                "sirix_tpaccount_id":   str(row.get("sirix_tpaccount_id")) if not pd.isna(row.get("sirix_tpaccount_id")) else None,
+                "sirix_tpaccount_id":   str(row.get("sirix_tpaccount_id"))
+                    if not pd.isna(row.get("sirix_tpaccount_id")) else None,
+
                 "client_name":          row.get("client_name"),
                 "client_email":         row.get("client_email"),
                 "cj_event":             str(cj_event),
                 "cj_data":              row.get("cj_data"),
                 "customer_status":      customer_status,
+
+                # existing: final amount paid (Lv_Amount / finalDepositAmount)
                 "amount":               float(amount),
                 "currency":             str(currency),
                 "deposit_time":         deposit_iso,
+
+                # NEW: internal tracking fields from lv_AdditionalInfo
+                "plan_amount":          plan_fields["plan_amount"],   # basicDepositAmount
+                "discount":             plan_fields["discount"],      # orderDiscountAmount
+                "coupon":               plan_fields["coupon"],        # orderDiscountCode
+                "plan_name":            plan_fields["plan_name"],     # name ("$1k Funded")
             }
             records.append(item)
         except Exception as e:

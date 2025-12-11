@@ -189,8 +189,8 @@ def build_cj_orders(
         currency = normalize_currency(conv.get("currency"))
 
         extra = tx_extra.get(tx_id, {})
-        discount = float(extra.get("discount", 0.0))
-        coupon = extra.get("coupon") or ""
+        # discount = float(extra.get("discount", 0.0))  >> no longer used for cj
+        # coupon = extra.get("coupon") or ""
 
         event_time_iso = to_utc_iso(deposit_time)
 
@@ -201,15 +201,14 @@ def build_cj_orders(
             "orderId": tx_id,
             "cjEvent": cj_event,
             "amount": amount,
-            "discount": discount,
             "currency": currency,
             "verticalParameters": {
                 "customerStatus": customer_status,
             },
         }
 
-        if coupon:
-            order["coupon"] = coupon
+        # if coupon:
+        #     order["coupon"] = coupon
 
         orders.append(order)
 
@@ -268,6 +267,28 @@ def update_conversions_status(
         else:
             print("[SUPABASE] Row update successful.")
 
+def refresh_cj_summary():
+    """
+    Call the Supabase RPC function refresh_cj_summary()
+    to refresh the materialized view public.cj_conversions_summary.
+    """
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        print("[SUMMARY] Supabase config missing; cannot refresh summary.")
+        return
+
+    url = f"{SUPABASE_URL}/rest/v1/rpc/refresh_cj_summary"
+    headers = _supabase_headers()
+
+    print("[SUMMARY] Refreshing cj_conversions_summary materialized view...")
+    resp = requests.post(url, headers=headers, json={})
+
+    if not resp.ok:
+        print("[SUMMARY] Failed to refresh summary:")
+        print("Status:", resp.status_code)
+        print("Body:", resp.text[:300])
+    else:
+        print("[SUMMARY] Summary refresh OK.")
+
 
 # -----------------------------
 # Main
@@ -290,7 +311,7 @@ def main():
         return
 
     if TEST_ONLY_SUPABASE_UPDATE:
-        # 🔒 TEST MODE: do NOT call CJ, just mark as sent in Supabase
+        # TEST MODE: do NOT call CJ, just mark as sent in Supabase
         print("[TEST] Skipping CJ call, only updating Supabase status...")
         fake_response = {"note": "test update only, no CJ call"}
         update_conversions_status(
@@ -299,6 +320,8 @@ def main():
             response_obj=fake_response,
             mark_sent=True,
         )
+        # Refresh summary after status updates
+        refresh_cj_summary()
         print("[TEST] Done. Row(s) should now have sent_to_cj = true.")
         return
 
@@ -316,6 +339,10 @@ def main():
             response_obj=cj_response,
             mark_sent=True,
         )
+
+        # Refresh summary after successful send
+        refresh_cj_summary()
+
     except Exception as e:
         err_msg = f"error: {e}"
         print(f"[ERROR] Failed to send orders to CJ: {e}")
